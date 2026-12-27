@@ -9,6 +9,8 @@ let saved = [];
 let current = null; // the open path
 let course = null; // the open syllabus, if any
 let watchTab = null;
+// The last few times the learner switched teacher, such as "Neso Academy to Gate Smashers". Kept in this browser.
+let choices = [];
 
 // Everything shown is set as text, never as HTML, because titles come from strangers.
 function el(tag, props = {}, ...children) {
@@ -17,7 +19,11 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const store = () => chrome.storage.local.set({ saved });
+const store = () => chrome.storage.local.set({ saved, choices });
+
+function remember(from, to) {
+  choices = [`Switched from ${from} to ${to}`, ...choices].slice(0, 5);
+}
 
 async function watch(url) {
   // Keep reusing one tab so a long path does not leave twenty open.
@@ -67,7 +73,7 @@ function videoButton(video) {
     'button',
     { type: 'button', className: 'video' },
     el('img', { src: `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`, alt: '', loading: 'lazy' }),
-    el('span', {}, el('strong', { textContent: video.title }), el('span', { className: 'muted small', textContent: `${video.channel}, ${time(video.minutes)}, ${video.year}` })),
+    el('span', {}, el('strong', { textContent: video.title }), el('span', { className: 'muted small', textContent: `${video.channel}, ${time(video.minutes)}, ${video.year}${video.views ? `, ${views(video.views)}` : ''}` })),
   );
   button.addEventListener('click', () => watch(video.url));
   return button;
@@ -80,6 +86,7 @@ function stepItem(step) {
     const swap = el('button', { type: 'button', textContent: 'Try another teacher' });
     swap.addEventListener('click', () => {
       const [next, ...rest] = step.alternates;
+      remember(step.video.channel, next.channel);
       step.alternates = [...rest, step.video];
       step.video = next;
       step.why = next.why;
@@ -121,14 +128,49 @@ function topicSections(path) {
   });
 }
 
+const views = (n) => `${new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)} views`;
+const about = (t) => [t.teachesIn && `Teaches in ${t.teachesIn}`, t.learnedBy && `learned by ${t.learnedBy}`].filter(Boolean).join(', ');
+
+// Other teachers who also fit. Switching rebuilds the path from their videos.
+function teacherChoices(path) {
+  const entry = current;
+  if (!path.otherTeachers?.length || !entry.request) return null;
+  return el(
+    'details',
+    { className: 'teachers' },
+    el('summary', { textContent: 'Other teachers who may suit you' }),
+    ...path.otherTeachers.map((teacher) => {
+      const button = el('button', { type: 'button', textContent: `Switch to ${teacher.channel}` });
+      const box = el('div', { className: 'teacher' }, about(teacher) && el('p', { className: 'small muted', textContent: about(teacher) }), el('p', { className: 'small', textContent: teacher.why }), button);
+      button.addEventListener('click', () =>
+        working(button, button, async () => {
+          const { path: next } = await ask('/path', { ...entry.request, playlistId: teacher.id, teacher: teacher.channel });
+          const before = path.playlist && { id: path.playlist.id, channel: path.playlist.channel, teachesIn: path.playlist.teachesIn, learnedBy: path.playlist.learnedBy, why: 'The teacher you had before.' };
+          next.otherTeachers = [before, ...path.otherTeachers.filter((t) => t.id !== teacher.id)].filter(Boolean);
+          Object.assign(next.playlist ?? {}, { teachesIn: teacher.teachesIn, learnedBy: teacher.learnedBy });
+          if (path.playlist) remember(path.playlist.channel, teacher.channel);
+          entry.path = next;
+          entry.done = [];
+          await store();
+          if (current === entry) showPath();
+        }),
+      );
+      return box;
+    }),
+  );
+}
+
 function showPath() {
   const { path } = current;
+  $('form').after($('status'), $('error')); // keep them when the path below is replaced
   const back = el('button', { type: 'button', textContent: course ? 'Back to syllabus' : 'New path' });
   back.addEventListener('click', () => (course ? showSyllabus() : showForm()));
   const nodes = [
     el('div', { className: 'bar' }, back),
     el('h1', { textContent: path.title }),
     el('p', { className: 'muted', textContent: path.reason }),
+    path.playlist && about(path.playlist) && el('p', { className: 'small muted', textContent: about(path.playlist) }),
+    teacherChoices(path),
     el('p', { id: 'progress-text' }),
     el('progress', { id: 'progress-bar', ariaLabel: 'Path progress' }),
   ];
@@ -154,7 +196,7 @@ function showPath() {
     nodes.push(el('h2', { textContent: `${path.playlist.title}, by ${path.playlist.channel}` }));
     if (path.playlist.truncated) nodes.push(el('p', { className: 'small muted', textContent: 'This is a very long playlist, so only the first part is listed here.' }));
     nodes.push(el('ol', { className: 'steps' }, ...path.playlist.videos.map((v) => el('li', { className: 'step' }, doneBox(v.id, v.title), videoButton(v)))));
-    if (path.steps.length) nodes.push(el('h2', { textContent: 'Missing from the playlist' }));
+    if (path.steps.length) nodes.push(el('h2', { textContent: 'Not covered by this teacher' }));
   }
   let stage = null;
   let list;
@@ -174,7 +216,7 @@ function showPath() {
       el('ul', {}, ...path.gaps.map((g) => el('li', {}, el('a', { href: g.searchUrl, target: '_blank', rel: 'noreferrer', textContent: g.title })))),
     );
   }
-  $('path').replaceChildren(...nodes);
+  $('path').replaceChildren(...nodes.filter(Boolean));
   show('path');
   updateProgress();
   scrollTo(0, 0);
@@ -214,8 +256,9 @@ function unitBox(unit, index) {
   build.addEventListener('click', () =>
     working(build, build, async () => {
       const goal = `${unit.title} (${opened.syllabus.title})`.slice(0, 300);
-      const { path } = await ask('/path', { goal, topics: unit.topics, language: opened.language, level: opened.level, known: opened.known });
-      unit.entry = { path, done: [] };
+      const request = { goal, topics: unit.topics, language: opened.language, level: opened.level, known: opened.known, audience: opened.syllabus.audience };
+      const { path } = await ask('/path', { ...request, choices });
+      unit.entry = { path, done: [], request };
       await store();
       if (course !== opened || current) return; // the learner moved on, and it is saved
       current = unit.entry;
@@ -242,7 +285,7 @@ function showSyllabus() {
   $('syllabus').replaceChildren(
     el('div', { className: 'bar' }, back),
     el('h1', { textContent: syllabus.title }),
-    el('p', { className: 'muted', textContent: 'Check that the topics match your syllabus, and fix any that were misread. Then find videos one unit at a time, because YouTube limits searches per day.' }),
+    el('p', { className: 'muted', textContent: 'Check that the topics match your syllabus, and fix any that were misread. Then find videos one unit at a time, because every search uses part of a shared allowance.' }),
     ...syllabus.units.map(unitBox),
   );
   show('syllabus');
@@ -277,6 +320,15 @@ function showForm() {
       return el('div', { className: 'saved-row' }, open, remove);
     }),
   );
+  if (choices.length) {
+    const forget = el('button', { type: 'button', textContent: 'Forget my teacher switches' });
+    forget.addEventListener('click', () => {
+      choices = [];
+      store();
+      showForm();
+    });
+    $('saved').append(el('p', { className: 'small muted', textContent: 'Kadam uses your last teacher switches to match you better.' }), forget);
+  }
 }
 
 async function ask(endpoint, request) {
@@ -343,22 +395,23 @@ $('syllabus-clear').addEventListener('click', clearSyllabus);
 $('form').addEventListener('submit', (event) => {
   event.preventDefault();
   const goal = $('goal').value.trim();
-  const about = { language: $('language').value, level: $('level').value, known: $('known').value };
+  const learner = { language: $('language').value, level: $('level').value, known: $('known').value };
   working($('build'), $('form'), async () => {
-    chrome.storage.local.set({ language: about.language });
+    chrome.storage.local.set({ language: learner.language });
     if (hasSyllabus()) {
       const [file] = $('syllabus-file').files;
       if (file?.size > 10 * 1024 * 1024) throw new Error('That file is too big. Use a PDF under 10 MB.');
       const { syllabus } = await ask('/syllabus', { focus: goal, ...(file ? { pdf: await base64(file) } : { text: $('syllabus-text').value }) });
-      const entry = { key: crypto.randomUUID(), syllabus, ...about };
+      const entry = { key: crypto.randomUUID(), syllabus, ...learner };
       await save(entry);
       clearSyllabus();
       course = entry;
       showSyllabus();
     } else {
       if (goal.length < 3) throw new Error('Type what you want to learn, or add a syllabus.');
-      const { path } = await ask('/path', { goal, ...about });
-      current = { key: crypto.randomUUID(), path, done: [] };
+      const request = { goal, ...learner };
+      const { path } = await ask('/path', { ...request, choices });
+      current = { key: crypto.randomUUID(), path, done: [], request };
       await save(current);
       showPath();
     }
@@ -368,7 +421,8 @@ $('form').addEventListener('submit', (event) => {
 $('privacy').href = `${SERVER}/privacy`;
 if (!LOCAL) fetch(`${SERVER}/health`, { mode: 'no-cors' }).catch(() => {}); // start waking it while the learner types
 
-const stored = await chrome.storage.local.get(['saved', 'language']);
+const stored = await chrome.storage.local.get(['saved', 'language', 'choices']);
 saved = stored.saved ?? [];
+choices = stored.choices ?? [];
 if (stored.language) $('language').value = stored.language;
 showForm();

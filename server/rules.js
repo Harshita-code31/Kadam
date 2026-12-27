@@ -4,6 +4,7 @@
 export const MIN_SECONDS = 181; // Shorts can run up to 3 minutes
 export const MIN_VIEWS = 1000;
 const FALLBACK_MIN_VIEWS = 100;
+export const MIN_COURSE_VIEWS = 5000; // a whole course asks for more trust, so its typical video must be better proven
 
 // Regional uploads are often mislabelled as English, so that tag is allowed through and the AI checks it.
 const LANGUAGE_CODES = {
@@ -25,12 +26,13 @@ export const LANGUAGES = Object.keys(LANGUAGE_CODES);
 
 export const searchLanguage = (language) => LANGUAGE_CODES[language]?.[0];
 
-export function parseDuration(iso = '') {
-  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso);
-  if (!m) return 0;
-  const [, d = 0, h = 0, min = 0, s = 0] = m;
-  return +d * 86400 + +h * 3600 + +min * 60 + +s;
+// "01:02:03" or "15:59". Anything else, such as a live video with no length, counts as 0.
+export function parseDuration(clock) {
+  if (!/^\d+(:\d{1,2}){1,2}$/.test(clock ?? '')) return 0;
+  return clock.split(':').reduce((total, part) => total * 60 + Number(part), 0);
 }
+
+export const median = (numbers) => [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)];
 
 // "Part 3", "Lecture 12", "Ep. 4": fine inside a playlist, confusing on its own.
 export function isMidSeries(title) {
@@ -61,10 +63,16 @@ export function rejectReason(video, { language, maxAgeYears, maxMinutes = 90, mi
 }
 
 // Niche topics may have few popular videos, so the view limit relaxes if needed.
-export function shortlist(videos, options, size = 6) {
+export function shortlist(videos, options, size = 8) {
+  // Half are YouTube's best matches. The rest are the most watched of the next ones, so a well-known video is not missed.
+  const pick = (list) => {
+    const first = list.slice(0, size / 2);
+    const watched = list.slice(size / 2, 25).sort((a, b) => b.views - a.views).slice(0, size - first.length);
+    return [...first, ...watched];
+  };
   const strict = videos.filter((v) => !rejectReason(v, options));
-  if (strict.length >= 2) return strict.slice(0, size);
-  return videos.filter((v) => !rejectReason(v, { ...options, minViews: FALLBACK_MIN_VIEWS })).slice(0, size);
+  if (strict.length >= 2) return pick(strict);
+  return pick(videos.filter((v) => !rejectReason(v, { ...options, minViews: FALLBACK_MIN_VIEWS })));
 }
 
 const MUST_PASS = ['answersQuestion', 'rightLanguage', 'rightLevel', 'standsAlone', 'stillCurrent'];
@@ -73,8 +81,11 @@ export function passes(verdict) {
   return MUST_PASS.every((key) => verdict[key]);
 }
 
-export function score(verdict, isRecommended) {
-  return (verdict.explainsClearly ? 2 : 0) + (verdict.showsExamples ? 1 : 0) - (verdict.mostlySelling ? 2 : 0) + (isRecommended ? 2 : 0);
+// 1,000 views: 0 points. 10,000: 1. 100,000: 2. A million or more: 3.
+export const popularity = (views) => Math.min(3, Math.max(0, Math.log10((views || 1) / 1000)));
+
+export function score(verdict, isRecommended, views = 0) {
+  return popularity(views) + (verdict.credible ? 2 : 0) + (verdict.explainsClearly ? 2 : 0) + (verdict.showsExamples ? 1 : 0) - (verdict.mostlySelling ? 2 : 0) + (isRecommended ? 2 : 0) + ({ strong: 2, weak: -2 }[verdict.fit] ?? 0);
 }
 
 // Best first. Like-to-view ratio only breaks ties, then the shorter video wins.
@@ -83,7 +94,7 @@ export function rank(entries) {
     .filter((e) => passes(e.verdict))
     .sort(
       (a, b) =>
-        score(b.verdict, b.recommendation) - score(a.verdict, a.recommendation) ||
+        score(b.verdict, b.recommendation, b.video.views) - score(a.verdict, a.recommendation, a.video.views) ||
         (likeRatio(b.video) ?? 0) - (likeRatio(a.video) ?? 0) ||
         a.video.seconds - b.video.seconds,
     );

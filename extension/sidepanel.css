@@ -60,3 +60,10 @@ summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 footer {
   margin-top: 32px;
 }
+
+.teacher {
+  margin: 12px 0 20px;
+}
+.teacher p {
+  margin: 4px 0;
+}

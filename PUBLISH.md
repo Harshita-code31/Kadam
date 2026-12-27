@@ -18,7 +18,7 @@ Azure for Students gives $100 of credit for 12 months with no card. The Basic B1
 4. **Deployment tab:** enable continuous deployment, connect GitHub, and choose this repository and the `main` branch.
 5. **Monitoring tab:** turn Application Insights off. It is not needed and can use credit.
 6. Create it, then open the new app and set:
-   - **Settings > Environment variables:** add `YOUTUBE_API_KEY` and `GEMINI_API_KEY`
+   - **Settings > Environment variables:** add `APIFY_TOKEN` and `GEMINI_API_KEY`
    - **Settings > Configuration:** startup command `node server/index.js`, **Always on** set to On, **HTTPS only** set to On
    - **Monitoring > Health check:** path `/health`
    - Keep it at **one instance**. The daily caps are counted inside the server.
@@ -32,7 +32,7 @@ Free with no credit to watch, but it pauses after 15 quiet minutes and can take 
 
 1. Sign up at https://render.com with GitHub and stay on the free plan.
 2. Choose **New > Blueprint** and pick the repository. Render reads `render.yaml`.
-3. Type in `YOUTUBE_API_KEY` and `GEMINI_API_KEY` when it asks.
+3. Type in `APIFY_TOKEN` and `GEMINI_API_KEY` when it asks.
 
 ## 3. Extension people can install
 Run this with your own address:
@@ -44,7 +44,7 @@ It creates `dist/kadam.zip`. Then either:
 - **Chrome Web Store:** upload the zip. This needs a developer account with a one-time fee, a privacy policy address (`https://your-server-address/privacy`) and Google's review.
 
 ## Limits online
-- Each person gets 6 new paths or syllabus readings a day, and everyone together gets 25. Change them with `PATHS_PER_PERSON` and `PATHS_PER_DAY` in Render. YouTube's and Gemini's own limits can run out sooner.
+- Each person gets 6 new paths or syllabus readings a day, and everyone together gets 25. Change them with `PATHS_PER_PERSON` and `PATHS_PER_DAY` in Render. Your Apify credit and Gemini's limits can run out sooner. At 25 paths a day, Apify could cost a few dollars a day, so set a monthly spending limit in Apify and lower `PATHS_PER_DAY` to match it.
 - On Azure, saved paths survive restarts and are deleted after 7 days. A restart does clear the daily counts.
 - If the server address changes, make a new zip. People with the old one must install it again.
-- Before a public launch, check YouTube's API policies again, especially the rules on data derived from its API.
+- Kadam gets YouTube data through a third-party Apify Actor, not YouTube's API. Before a public launch, check YouTube's Terms of Service on automated access and the Chrome Web Store rules.

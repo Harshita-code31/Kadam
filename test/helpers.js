@@ -8,11 +8,11 @@ export const good = (extra = {}) => ({
 });
 export const subtopic = (id, extra = {}) => ({ id, stage: 'Start', title: `Topic ${id}`, question: `Q ${id}?`, bridge: '', query: `query ${id}`, skippable: false, maxAgeYears: null, ...extra });
 export const request = { goal: 'Learn X', language: 'English', level: 'Beginner', known: '' };
-export function fakeAi({ size = 'large', subtopics, format, picks, onlyThisGoal = false, verdict = () => good() }) {
+export function fakeAi({ size = 'large', kind = 'course', subtopics, format, picks, onlyThisGoal = false, verdict = () => good() }) {
   const calls = [];
   return {
     calls,
-    plan: async () => ({ title: 'X', level: 'Beginner', size, overallQuery: 'all', playlistQuery: 'list', maxAgeYears: null, subtopics }),
+    plan: async () => ({ title: 'X', level: 'Beginner', size, kind, overallQuery: 'all', playlistQuery: 'list', maxAgeYears: null, subtopics }),
     chooseFormat: async () => ({ reason: 'Because', missing: [], id: null, ...format }),
     pickFromPlaylist: async (_r, list, p) => ({ onlyThisGoal, picks: list.map((s) => ({ id: s.id, videos: picks ? (picks[s.id] ?? []).map((n) => p.videos[n - 1]) : (format?.missing ?? []).includes(s.id) ? [] : p.videos })) }),
     judge: async (_r, _s, group) => {

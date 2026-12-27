@@ -10,7 +10,7 @@ import { LANGUAGES } from './rules.js';
 import { YouTubeError } from './youtube.js';
 
 const WEEK = 7 * 86400e3;
-const RULES_VERSION = 6; // raise this when the rules change, so old paths are rebuilt
+const RULES_VERSION = 11; // raise this when the rules change, so old paths are rebuilt
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 
 export function readRequest(body) {
@@ -19,6 +19,15 @@ export function readRequest(body) {
   if (goal.length < 3 || goal.length > 300) throw new Error('Describe what you want to learn in 3 to 300 characters.');
   if (!LANGUAGES.includes(body.language) || !LEVELS.includes(body.level)) throw new Error('Choose a language and a level.');
   const request = { goal, known, language: body.language, level: body.level };
+  const line = (value, max) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, max) : '');
+  if (line(body.audience, 150)) request.audience = line(body.audience, 150);
+  const choices = Array.isArray(body.choices) ? body.choices.map((c) => line(c, 200)).filter(Boolean).slice(0, 5) : [];
+  if (choices.length) request.choices = choices;
+  if (body.playlistId !== undefined) {
+    if (!/^[\w-]{10,60}$/.test(body.playlistId)) throw new Error('That playlist cannot be used.');
+    request.playlistId = body.playlistId;
+    if (line(body.teacher, 100)) request.teacher = line(body.teacher, 100);
+  }
   if (body.topics !== undefined) {
     const topics = Array.isArray(body.topics) ? body.topics.filter((t) => typeof t === 'string').map((t) => t.trim().replace(/\s+/g, ' ').slice(0, 200)).filter(Boolean) : [];
     request.topics = [...new Set(topics)];
@@ -44,7 +53,7 @@ export function readSyllabusRequest(body) {
 // Strangers should not see setup advice or internal details.
 function publicMessage(error) {
   const known = error instanceof LimitError || error instanceof AiError || error instanceof YouTubeError;
-  return known && !/_API_KEY|\.env/.test(error.message) ? error.message : 'Kadam has a problem on its side. Please try again later.';
+  return known && !/_API_KEY|_TOKEN|\.env/.test(error.message) ? error.message : 'Kadam has a problem on its side. Please try again later.';
 }
 
 // Paths are kept for a week. This deletes older ones, because some hosts never clear their disk.

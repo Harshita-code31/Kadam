@@ -6,9 +6,9 @@ import { good, subtopic, video } from './helpers.js';
 const english = { language: 'English', maxAgeYears: null };
 
 test('reads YouTube durations', () => {
-  assert.equal(parseDuration('PT1H2M3S'), 3723);
-  assert.equal(parseDuration('PT45S'), 45);
-  assert.equal(parseDuration('P1DT1M'), 86460);
+  assert.equal(parseDuration('01:02:03'), 3723);
+  assert.equal(parseDuration('00:00:45'), 45);
+  assert.equal(parseDuration('15:59'), 959);
   assert.equal(parseDuration(undefined), 0);
 });
 
@@ -57,4 +57,16 @@ test('never repeats a video or a covered subtopic, and reports gaps', () => {
   assert.deepEqual(steps[0].alsoCovers, ['Topic s2']);
   assert.deepEqual(steps[0].alternates, [], 'b is used later, so it is not offered as a swap');
   assert.deepEqual(gaps.map((g) => g.id), ['s4']);
+});
+
+test('popularity: a well-known credible video beats a small one, but not when it suits the learner worse', async () => {
+  const { rank, shortlist } = await import('../server/rules.js');
+  const { video, good } = await import('./helpers.js');
+  const entry = (id, views, verdict) => ({ video: video(id, { views }), verdict: good(verdict) });
+  const first = (...entries) => rank(entries)[0].video.id;
+  assert.equal(first(entry('small', 1600, { credible: false }), entry('known', 600_000, { credible: true })), 'known');
+  assert.equal(first(entry('fits', 20_000, { fit: 'strong' }), entry('famous', 2_000_000, { fit: 'weak' })), 'fits');
+  assert.equal(first(entry('ok', 2000, {}), entry('wrong', 9_000_000, { answersQuestion: false })), 'ok');
+  const many = Array.from({ length: 20 }, (_, i) => video(`v${i}`, { views: i === 15 ? 900_000 : 2000 }));
+  assert.ok(shortlist(many, { language: 'English' }).some((v) => v.id === 'v15'), 'a famous video further down is still considered');
 });

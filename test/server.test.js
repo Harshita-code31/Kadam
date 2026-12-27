@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { clearOldPaths, createApp, readRequest, readSyllabusRequest } from '../server/app.js';
 import { createAi } from '../server/ai.js';
-import { createYouTube } from '../server/youtube.js';
+import { createQueue, createYouTube } from '../server/youtube.js';
 import { makePairs, parseCsv, scoreRows, CHECKS } from '../eval/blind.js';
 import { createLimits, visitor } from '../server/limits.js';
 import { fakeAi, request, subtopic, video } from './helpers.js';
@@ -17,7 +17,7 @@ test('server: progress, cache, sharing, and who may call it', async (t) => {
   let builds = 0;
   const app = createApp({
     cacheDir,
-    getServices: () => (builds++, { ai: fakeAi({ subtopics: [subtopic('s1')], format: { choice: 'custom' } }), youtube: { searchVideos: async () => [video('v1')], searchPlaylists: async () => [] } }),
+    getServices: () => (builds++, { ai: fakeAi({ subtopics: [subtopic('s1')], format: { choice: 'custom' } }), youtube: { searchVideos: async () => [video('v1')], searchCourses: async () => [] } }),
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   t.after(async () => (app.close(), await rm(cacheDir, { recursive: true })));
@@ -43,7 +43,7 @@ test('online: caps each person and the day, never charges for saved paths, and h
     cacheDir, online: true, whoIs: (req) => req.headers['x-forwarded-for'], limits: createLimits({ perPerson: 2, perDay: 3 }, () => 'today'),
     getServices: () => {
       if (broken) throw new Error('No Gemini key found. Add GEMINI_API_KEY to .env');
-      return { ai: fakeAi({ subtopics: [subtopic('s1')], format: { choice: 'custom' } }), youtube: { searchVideos: async () => [video('v1')], searchPlaylists: async () => [] } };
+      return { ai: fakeAi({ subtopics: [subtopic('s1')], format: { choice: 'custom' } }), youtube: { searchVideos: async () => [video('v1')], searchCourses: async () => [] } };
     },
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
@@ -65,7 +65,9 @@ test('online: caps each person and the day, never charges for saved paths, and h
   assert.equal((await ask('goal one', 'a')).type, 'path', 'saved paths are free');
   assert.match((await ask('goal three', 'b')).message, /free limit for today/);
   assert.equal(await (await fetch(`${base}/health`)).text(), 'ok');
-  assert.match(await (await fetch(`${base}/privacy`)).text(), /Google Gemini/);
+  const privacy = await (await fetch(`${base}/privacy`)).text();
+  assert.match(privacy, /Google Gemini/);
+  assert.match(privacy, /Apify/);
 });
 
 test('limits: visitors cannot dodge the cap by faking an address', () => {
@@ -100,26 +102,80 @@ test('limits: start again the next day', () => {
   limits.take('a');
 });
 
-test('youtube: keeps the key out of the URL, keeps order, explains quota errors', async () => {
-  const urls = [];
-  const ok = (body) => ({ ok: true, json: async () => body });
+const item = (id, extra = {}) => ({ id, type: 'video', title: id, channelName: 'T', channelId: 'UC1', channelUrl: 'https://www.youtube.com/@t', text: 'about', date: '2025-01-01T00:00:00Z', duration: '00:10:00', viewCount: 9000, numberOfSubscribers: 50, ...extra });
+const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
+
+test('youtube: searches through Apify, hides the token, caps the charge and keeps order', async () => {
+  const calls = [];
   const yt = createYouTube('SECRET', async (url, options) => {
-    urls.push(String(url));
-    assert.equal(options.headers['X-Goog-Api-Key'], 'SECRET');
-    if (url.pathname.endsWith('search')) return ok({ items: [{ id: { videoId: 'b' } }, { id: { videoId: 'a' } }] });
-    return ok({ items: ['a', 'b'].map((id) => ({ id, snippet: { title: id, channelTitle: 'c', publishedAt: '2025-01-01', liveBroadcastContent: 'none' }, contentDetails: { duration: 'PT10M' }, statistics: { viewCount: '9' } })) });
+    calls.push({ url: String(url), ...options, body: JSON.parse(options.body) });
+    return reply(201, [item('b'), item('a', { likes: 7 }), item('b'), item('paid', { isMembersOnly: true }), item('x', { type: 'channel' }), item('live', { duration: null })]);
   });
-  const found = await yt.searchVideos('q', 'en');
-  assert.deepEqual(found.map((v) => v.id), ['b', 'a']);
-  assert.equal(found[0].likes, null);
-  assert.ok(urls.every((u) => !u.includes('SECRET')));
-  const blocked = createYouTube('k', async () => ({ ok: false, status: 403, json: async () => ({ error: { errors: [{ reason: 'quotaExceeded' }] } }) }));
-  await assert.rejects(blocked.searchVideos('q'), /limit is used up/);
+  const found = await yt.searchVideos('q', 'hi');
+  assert.deepEqual(found.map((v) => v.id), ['b', 'a', 'live']);
+  assert.deepEqual([found[0].seconds, found[0].likes, found[1].likes, found[0].subscribers, found[2].seconds], [600, null, 7, 50, 0]);
+  assert.match(calls[0].url, /^https:\/\/api\.apify\.com\/.*maxTotalChargeUsd=/);
+  assert.ok(!calls[0].url.includes('SECRET'));
+  assert.equal(calls[0].headers.authorization, 'Bearer SECRET');
+  assert.deepEqual([calls[0].body.q, calls[0].body.relevanceLanguage], ['q', 'hi']);
+});
+
+test('youtube: explains failures', async () => {
+  const failing = (status, type) => createYouTube('k', async () => reply(status, { error: { type } })).searchVideos('q');
+  await assert.rejects(failing(401, 'user-or-token-not-found'), /APIFY_TOKEN/);
+  await assert.rejects(failing(402, 'not-enough-usage-to-run-paid-actor'), /allowance is used up/);
+  await assert.rejects(failing(403, 'platform-feature-disabled-monthly-usage-hard-limit-exceeded'), /allowance is used up/);
+  await assert.rejects(failing(500), /failed \(500\)/);
+  await assert.rejects(createYouTube('k', async () => { throw new Error('offline'); }).searchVideos('q'), /did not answer/);
+});
+
+test('youtube: comments carry no names or addresses, and a failure is not an error', async () => {
+  const calls = [];
+  const rows = [{ type: 'comment', text: '@someone cleared my\n  semester exam me@mail.com', author: { name: 'Real Name' } }, { type: 'comment', text: '@only' }, { type: 'other', text: 'no' }];
+  const yt = createYouTube('SECRET', async (url, options) => (calls.push([String(url), JSON.parse(options.body)]), reply(201, rows)));
+  assert.deepEqual(await yt.comments('v', 15), ['cleared my semester exam']);
+  assert.match(calls[0][0], /youtube-comments-scraper.*maxTotalChargeUsd=0\.02/);
+  assert.deepEqual([calls[0][1].maxItems, calls[0][1].includeReplies], [15, false]);
+  assert.deepEqual(await createYouTube('k', async () => reply(402, { error: { type: 'no-credit' } })).comments('v'), []);
+  assert.deepEqual(await createYouTube('k', async () => { throw new Error('offline'); }).comments('v'), []);
+});
+
+test('youtube: runs wait their turn, and one refused for being too many is tried again', async () => {
+  const queue = createQueue(2);
+  let active = 0;
+  let most = 0;
+  const job = async () => {
+    most = Math.max(most, ++active);
+    await new Promise((r) => setTimeout(r, 2));
+    active--;
+  };
+  await Promise.all([...Array.from({ length: 7 }, () => queue(job)), assert.rejects(queue(async () => { throw new Error('x'); }))]);
+  assert.equal(most, 2);
+  await queue(job);
+
+  let calls = 0;
+  const refused = reply(402, { error: { type: 'concurrent-runs-limit-exceeded' } });
+  assert.equal((await createYouTube('k', async () => (++calls < 3 ? refused : reply(201, [item('a')])), 1).searchVideos('q')).length, 1);
+  assert.equal(calls, 3);
+  await assert.rejects(createYouTube('k', async () => refused, 1).searchVideos('q'), /busy right now/);
+});
+
+test('youtube: a course is one proven teacher\'s own videos, oldest first', async () => {
+  const queries = [];
+  const other = { channelId: 'UC2', channelName: 'Unknown', viewCount: 40 };
+  const yt = createYouTube('k', async (_url, { body }) => {
+    queries.push(JSON.parse(body).q);
+    return reply(201, [item('new', { date: '2025-03-01T00:00:00Z' }), item('old', { date: '2020-01-01T00:00:00Z' }), item('short', { duration: '00:00:40' }), item('o1', other), item('o2', other)]);
+  });
+  const courses = await yt.searchCourses('deadlock', 'en');
+  assert.deepEqual(queries, ['deadlock', 'deadlock T'], 'no search is spent on an unproven teacher');
+  assert.deepEqual(courses.map((c) => [c.id, c.channel, c.url, c.videos.map((v) => v.id)]), [['UC1', 'T', 'https://www.youtube.com/@t', ['old', 'new']]]);
+  assert.equal(await yt.course('UC9', 'deadlock', 'en', 'Gone'), undefined);
 });
 
 test('ai: asks for checked JSON, does not store it, and explains failures', async () => {
   const seen = [];
-  const plan = { title: 'X', level: 'Beginner', size: 'small', overallQuery: 'x', playlistQuery: 'x', maxAgeYears: null, subtopics: [subtopic('s1', { bridge: 'Now that you know' }), subtopic('s1')] };
+  const plan = { title: 'X', level: 'Beginner', size: 'small', kind: 'course', overallQuery: 'x', playlistQuery: 'x', maxAgeYears: null, subtopics: [subtopic('s1', { bridge: 'Now that you know' }), subtopic('s1')] };
   const reply = (create) => createAi({ interactions: { create } }).plan(request);
   const result = await reply(async (p) => (seen.push(p), { status: 'completed', output_text: JSON.stringify(plan) }));
   assert.equal(result.subtopics.length, 1, 'duplicate IDs are dropped');
@@ -151,7 +207,7 @@ test('blind sheet: hides the source and scores only complete rows', () => {
 
 test('syllabus: a plan keeps every topic in order, whatever the AI returns', async () => {
   const topics = ['Torque', 'Moment of inertia', 'Rolling'];
-  const answer = { title: 'Y', level: 'Beginner', size: 'small', overallQuery: 'x', playlistQuery: 'x', maxAgeYears: null, subtopics: [subtopic('s3', { title: 'Renamed', skippable: true }), subtopic('s1'), subtopic('s9')] };
+  const answer = { title: 'Y', level: 'Beginner', size: 'small', kind: 'course', overallQuery: 'x', playlistQuery: 'x', maxAgeYears: null, subtopics: [subtopic('s3', { title: 'Renamed', skippable: true }), subtopic('s1'), subtopic('s9')] };
   const plan = await createAi({ interactions: { create: async () => ({ status: 'completed', output_text: JSON.stringify(answer) }) } }).plan({ ...request, topics });
   assert.deepEqual(plan.subtopics.map((s) => s.title), topics);
   assert.equal(plan.subtopics[2].query, 'query s3');
@@ -162,11 +218,11 @@ test('syllabus: a plan keeps every topic in order, whatever the AI returns', asy
 test('syllabus: reading cleans up units and refuses things that are not a syllabus', async () => {
   const read = (output, input = { text: 'x' }, seen = []) => createAi({ interactions: { create: async (p) => (seen.push(p), { status: 'completed', output_text: JSON.stringify(output) }) } }).readSyllabus(input);
   const many = Array.from({ length: 23 }, (_, i) => `T${i}`);
-  const result = await read({ isSyllabus: true, title: 'Physics', units: [{ title: 'A', topics: [' Torque ', 'Torque', ''] }, { title: 'Empty', topics: [] }, { title: 'B', topics: many }] });
+  const result = await read({ isSyllabus: true, audience: 'Class 11', title: 'Physics', units: [{ title: 'A', topics: [' Torque ', 'Torque', ''] }, { title: 'Empty', topics: [] }, { title: 'B', topics: many }] });
   assert.deepEqual(result.units.map((u) => [u.title, u.topics.length]), [['A', 1], ['B, part 1', 20], ['B, part 2', 3]]);
-  await assert.rejects(read({ isSyllabus: false, title: '', units: [] }), /No topics found/);
+  await assert.rejects(read({ isSyllabus: false, audience: '', title: '', units: [] }), /No topics found/);
   const seen = [];
-  await read({ isSyllabus: true, title: 'P', units: [{ title: 'A', topics: ['x'] }] }, { pdf: 'JVBERi0' }, seen);
+  await read({ isSyllabus: true, audience: '', title: 'P', units: [{ title: 'A', topics: ['x'] }] }, { pdf: 'JVBERi0' }, seen);
   assert.equal(seen[0].input[0].mime_type, 'application/pdf');
 });
 
@@ -175,6 +231,26 @@ test('syllabus: requests are checked, and a plain goal still needs no syllabus',
   assert.deepEqual(readRequest({ ...request, topics: ['A', ' A ', 'B', 4] }).topics, ['A', 'B']);
   assert.throws(() => readRequest({ ...request, topics: [] }), /at least one/);
   assert.throws(() => readRequest({ ...request, topics: Array.from({ length: 26 }, (_, i) => `t${i}`) }), /25 topics/);
+  const extra = readRequest({ ...request, audience: ' BTech  student ', choices: ['A to B', 5, '', ...Array(9).fill('C to D')], playlistId: 'UCabcdef_123-4', teacher: ' Gate  Smashers ' });
+  assert.equal(extra.teacher, 'Gate Smashers');
+  assert.equal(extra.audience, 'BTech student');
+  assert.equal(extra.choices.length, 5);
+  assert.throws(() => readRequest({ ...request, playlistId: 'x&key=1' }), /cannot be used/);
   assert.throws(() => readSyllabusRequest({ pdf: 'aGVsbG8=' }), /not a PDF/);
   assert.throws(() => readSyllabusRequest({ text: 'hi' }), /Paste your syllabus/);
+});
+
+test('ai: a short busy spike is retried once, but running out of requests is not', async () => {
+  const plan = { title: 'X', level: 'Beginner', size: 'small', kind: 'course', overallQuery: 'x', playlistQuery: 'x', maxAgeYears: null, subtopics: [subtopic('s1', { bridge: 'Now that you know' }), subtopic('s1')] };
+  let calls = 0;
+  const failing = (status, times) => ({ interactions: { create: async () => {
+    calls += 1;
+    if (calls <= times) throw Object.assign(new Error('no'), { status });
+    return { status: 'completed', output_text: JSON.stringify(plan) };
+  } } });
+  await createAi(failing(503, 2), 1000, 1).plan(request);
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(createAi(failing(429, 99), 1000, 1).plan(request));
+  assert.equal(calls, 2);
 });

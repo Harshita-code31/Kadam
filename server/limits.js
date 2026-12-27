@@ -1,6 +1,6 @@
-// Everyone online shares one YouTube and one Gemini allowance, so each person and each day has a cap.
-// Counts live in memory: a restart clears them, and the YouTube and Gemini limits still apply after that.
-const pacificDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }); // when YouTube resets
+// Everyone online shares one Apify and one Gemini allowance, so each person and each day has a cap.
+// Counts live in memory: a restart clears them, and the Apify and Gemini limits still apply after that.
+const pacificDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }); // when Gemini resets
 
 export class LimitError extends Error {}
 
