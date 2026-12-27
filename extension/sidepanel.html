@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Learning Path</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <main>
+      <form id="form">
+        <label for="goal">What do you want to learn?</label>
+        <textarea id="goal" rows="3" minlength="3" maxlength="300" placeholder="Rotational motion for JEE, class 11"></textarea>
+        <div class="row">
+          <div>
+            <label for="language">Language</label>
+            <select id="language">
+              <option>English</option><option>Hindi</option><option>Hinglish</option><option>Bengali</option>
+              <option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Marathi</option>
+              <option>Punjabi</option><option>Tamil</option><option>Telugu</option><option>Urdu</option><option>Spanish</option>
+            </select>
+          </div>
+          <div>
+            <label for="level">Level</label>
+            <select id="level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+          </div>
+        </div>
+        <label for="known">What do you already know? <span class="muted">Optional</span></label>
+        <input id="known" maxlength="300" placeholder="Newton's laws" />
+        <details id="syllabus-box">
+          <summary>Have a syllabus? Add it here <span class="muted">Optional</span></summary>
+          <label for="syllabus-text">Paste it</label>
+          <textarea id="syllabus-text" rows="4" maxlength="30000"></textarea>
+          <label for="syllabus-file">Or choose a PDF</label>
+          <input id="syllabus-file" type="file" accept="application/pdf,.pdf" />
+          <button id="syllabus-clear" type="button" hidden>Remove syllabus</button>
+          <p class="small muted">It is sent to Google Gemini, whose free plan may use it to improve Google products. Remove names and roll numbers first.</p>
+        </details>
+        <button id="build" class="primary">Build my path</button>
+      </form>
+      <p id="status" role="status" hidden></p>
+      <p id="error" role="alert" hidden></p>
+      <section id="syllabus" hidden></section>
+      <section id="path" hidden></section>
+      <section id="saved" hidden></section>
+      <footer class="small muted">
+        Your goal is sent to Google Gemini to plan the path, so leave out private details.
+        <a id="privacy" target="_blank" rel="noreferrer">Privacy</a>,
+        <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube terms</a>
+      </footer>
+    </main>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>

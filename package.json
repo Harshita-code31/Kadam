@@ -1,0 +1,20 @@
+{
+  "name": "youtube-learning-path",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "test": "node --test test/*.test.js",
+    "release": "node scripts/release.js",
+    "blind:make": "node --env-file-if-exists=.env eval/blind.js make",
+    "blind:score": "node eval/blind.js score"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "zod": "^4.6.7"
+  }
+}

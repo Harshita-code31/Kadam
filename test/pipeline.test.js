@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildPath, recommendationFor } from '../server/pipeline.js';
+import { fakeAi, good, request, subtopic, video } from './helpers.js';
+
+const subtopics = ['s1', 's2', 's3', 's4', 's5', 's6'].map((id) => subtopic(id));
+const playlist = { id: 'PL1', title: 'Full course', channel: 'Teacher', truncated: false, videos: [video('p1'), video('p2')] };
+function fakeYouTube() {
+  const searches = [];
+  return {
+    searches,
+    searchVideos: async (q) => (searches.push(q), q === 'all' ? [video('whole')] : [video(`${q}-1`), video(`${q}-2`)]),
+    searchPlaylists: async (q) => (searches.push(q), [playlist]),
+  };
+}
+
+test('one video when one is enough, without spending more searches', async () => {
+  const youtube = fakeYouTube();
+  const path = await buildPath(request, { ai: fakeAi({ size: 'small', subtopics, format: { choice: 'single', id: 'whole' } }), youtube });
+  assert.equal(path.format, 'single');
+  assert.equal(path.steps[0].video.id, 'whole');
+  assert.deepEqual(youtube.searches, ['all']);
+});
+
+test('a playlist, with only the missing topic searched', async () => {
+  const youtube = fakeYouTube();
+  const path = await buildPath(request, { ai: fakeAi({ subtopics, format: { choice: 'playlist', id: 'PL1', missing: ['s4', 'made-up'] } }), youtube });
+  assert.equal(path.format, 'playlist');
+  assert.equal(path.playlist.videos.length, 2);
+  assert.deepEqual(path.steps.map((s) => s.id), ['s4']);
+  assert.deepEqual(youtube.searches, ['all', 'list', 'query s4']);
+});
+
+test('a custom path in syllabus order', async () => {
+  const ai = fakeAi({ subtopics, format: { choice: 'custom' } });
+  const path = await buildPath(request, { ai, youtube: fakeYouTube() });
+  assert.equal(path.format, 'custom');
+  assert.deepEqual(path.steps.map((s) => s.id), subtopics.map((s) => s.id));
+  assert.deepEqual(ai.calls, [6]);
+  assert.ok(path.steps[0].youtubeTopResult);
+});
+
+test('an invented ID falls back to a custom path', async () => {
+  for (const choice of ['single', 'playlist']) {
+    const path = await buildPath(request, { ai: fakeAi({ subtopics, format: { choice, id: 'fake' } }), youtube: fakeYouTube() });
+    assert.equal(path.format, 'custom');
+  }
+});
+
+test('says so when nothing passes', async () => {
+  const ai = fakeAi({ subtopics, format: { choice: 'custom' }, verdict: () => good({ answersQuestion: false }) });
+  await assert.rejects(buildPath(request, { ai, youtube: fakeYouTube() }), /No video passed/);
+});
+
+test('matches recommended names exactly, including Hindi', () => {
+  const list = [{ name: 'Physics Wallah', url: 'https://a' }, { name: 'भौतिक गुरु', url: 'https://b' }];
+  assert.equal(recommendationFor(video('x', { channel: 'physics wallah' }), list).url, 'https://a');
+  assert.equal(recommendationFor(video('x', { channel: 'भौतिक गुरु' }), list).url, 'https://b');
+  assert.equal(recommendationFor(video('x', { channel: 'Physics Wallah Fans' }), list), undefined);
+});
+
+test('a custom path that ends up as one video is shown as a single video', async () => {
+  const subtopics = [subtopic('s1'), subtopic('s2')];
+  const ai = fakeAi({ subtopics, format: { choice: 'custom' }, verdict: (s) => good({ alsoCovers: s.id === 's1' ? ['s2'] : [] }) });
+  const youtube = { searchVideos: async (q) => [video(`v-${q}`)], searchPlaylists: async () => [] };
+  const path = await buildPath(request, { ai, youtube });
+  assert.equal(path.format, 'single');
+  assert.equal(path.steps.length, 1);
+  assert.deepEqual(path.gaps, []);
+});
+
+test('syllabus coverage: a playlist may leave gaps, and every topic is accounted for', async () => {
+  const topics = subtopics.slice(0, 6).map((s) => s.title);
+  const youtube = { ...fakeYouTube(), searchPlaylists: async () => [playlist] };
+  const search = youtube.searchVideos;
+  youtube.searchVideos = async (q) => (q === 'query s4' ? [] : search(q));
+  const format = { choice: 'playlist', id: 'PL1', missing: ['s2', 's4'] };
+  const path = await buildPath({ ...request, topics }, { ai: fakeAi({ subtopics, format }), youtube });
+  assert.equal(path.format, 'playlist');
+  assert.deepEqual(path.coverage.filter((t) => !t.covered).map((t) => t.title), ['Topic s4']);
+  assert.equal(path.coverage.length, 6);
+  assert.equal((await buildPath(request, { ai: fakeAi({ subtopics, format }), youtube })).coverage, undefined);
+});

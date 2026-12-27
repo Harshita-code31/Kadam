@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: youtube-learning-path
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: YOUTUBE_API_KEY
+        sync: false # typed into Render, never stored in the code
+      - key: GEMINI_API_KEY
+        sync: false
