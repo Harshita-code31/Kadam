@@ -264,11 +264,11 @@ async function ask(endpoint, request) {
   try {
     response = await fetch(`${SERVER}${endpoint}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) });
   } catch {
-    throw new Error(LOCAL ? 'The server is not running. Start it with "npm start", then try again.' : 'Could not reach Learning Path. Check your internet, wait a minute, then try again.');
+    throw new Error(LOCAL ? 'The server is not running. Start it with "npm start", then try again.' : 'Could not reach Kadam. Check your internet, wait a minute, then try again.');
   } finally {
     clearTimeout(waking);
   }
-  if (!LOCAL && !response.headers.get('content-type')?.includes('ndjson')) throw new Error('Learning Path is not available right now. Please try again in a minute.');
+  if (!LOCAL && !response.headers.get('content-type')?.includes('ndjson')) throw new Error('Kadam is not available right now. Please try again in a minute.');
   if (response.status === 404) throw new Error('The server is an older version. Stop it with Ctrl + C, then run "npm start" again.');
   if (!response.body || response.status === 403) throw new Error('Something else is using the server address. Close whatever is using port 8787.');
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

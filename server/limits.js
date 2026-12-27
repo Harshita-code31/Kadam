@@ -14,7 +14,7 @@ export function createLimits({ perPerson, perDay }, today = pacificDay) {
       if (day !== today()) [day, total, people] = [today(), 0, new Map()];
       const used = people.get(person) ?? 0;
       if (used >= perPerson) throw new LimitError(`You have used your ${perPerson} new paths for today. Your saved paths still work.`);
-      if (total >= perDay) throw new LimitError('Learning Path has reached its free limit for today. Please try again tomorrow. Your saved paths still work.');
+      if (total >= perDay) throw new LimitError('Kadam has reached its free limit for today. Please try again tomorrow. Your saved paths still work.');
       total++;
       people.set(person, used + 1);
       const counted = people;

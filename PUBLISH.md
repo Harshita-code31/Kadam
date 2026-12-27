@@ -1,4 +1,4 @@
-# Put Learning Path online
+# Put Kadam online
 
 ## 1. Code on GitHub
 Push this folder to a GitHub repository. `.gitignore` keeps `.env` (your keys) out. Use Git, not GitHub's drag-and-drop upload, which does not follow `.gitignore`.
@@ -11,7 +11,7 @@ Azure for Students gives $100 of credit for 12 months with no card. The Basic B1
 3. **Basics tab:**
    - Subscription: Azure for Students
    - Resource group: create one named `learning-path`
-   - Name: this becomes part of the address
+   - Name: `kadam-app`, or add a few letters if it is taken. This becomes part of the address
    - Publish: Code. Runtime: **Node 24 LTS**. Operating system: **Linux**
    - Region: the closest one that is allowed. Student accounts are limited to a few. To see yours, open **Policy > Assignments > Allowed resource deployment regions**.
    - Pricing plan: **Basic B1**. Check the monthly price it shows, and do not pick Standard or Premium.
@@ -39,7 +39,7 @@ Run this with your own address:
 
     npm run release -- https://your-server-address
 
-It creates `dist/learning-path.zip`. Then either:
+It creates `dist/kadam.zip`. Then either:
 - **GitHub:** attach the zip to a release. People unzip it, then use Load unpacked in `chrome://extensions`.
 - **Chrome Web Store:** upload the zip. This needs a developer account with a one-time fee, a privacy policy address (`https://your-server-address/privacy`) and Google's review.
 

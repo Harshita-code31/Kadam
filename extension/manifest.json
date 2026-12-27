@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Learning Path for YouTube",
+  "name": "Kadam: YouTube, one step at a time",
   "version": "0.1.0",
   "description": "Say what you want to learn and get the shortest complete YouTube path, in the right order.",
   "minimum_chrome_version": "123",
@@ -8,6 +8,6 @@
   "host_permissions": ["http://127.0.0.1/*"],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "sidepanel.html" },
-  "action": { "default_title": "Open Learning Path" },
+  "action": { "default_title": "Open Kadam" },
   "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
 }

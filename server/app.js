@@ -44,7 +44,7 @@ export function readSyllabusRequest(body) {
 // Strangers should not see setup advice or internal details.
 function publicMessage(error) {
   const known = error instanceof LimitError || error instanceof AiError || error instanceof YouTubeError;
-  return known && !/_API_KEY|\.env/.test(error.message) ? error.message : 'Learning Path has a problem on its side. Please try again later.';
+  return known && !/_API_KEY|\.env/.test(error.message) ? error.message : 'Kadam has a problem on its side. Please try again later.';
 }
 
 // Paths are kept for a week. This deletes older ones, because some hosts never clear their disk.

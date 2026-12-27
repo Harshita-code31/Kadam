@@ -1,4 +1,6 @@
-# Learning Path for YouTube
+# Kadam: YouTube, one step at a time
+
+*Kadam (कदम) means "step" in Hindi.*
 
 A Chrome side panel that turns a learning goal into the shortest complete YouTube path: one video, one playlist, or a custom sequence. It works in the order a beginner needs and avoids teaching the same thing twice.
 
