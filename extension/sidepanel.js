@@ -106,6 +106,21 @@ function stepItem(step) {
   return item;
 }
 
+// A syllabus unit taught from a playlist: every topic in syllabus order, with its own videos.
+function topicSections(path) {
+  const { videos } = path.playlist;
+  return path.coverage.filter((t) => t.covered).flatMap(({ title }) => {
+    const own = videos.filter((v) => v.topics[0] === title);
+    const step = path.steps.find((s) => s.title === title);
+    const earlier = [...videos.filter((v) => v.topics.slice(1).includes(title)), ...path.steps.filter((s) => s.alsoCovers.includes(title)).map((s) => s.video)];
+    return [
+      el('h2', { textContent: title }),
+      earlier.length > 0 && el('p', { className: 'small muted', textContent: `Also taught in: ${earlier.map((v) => v.title).join(', ')}` }),
+      (own.length > 0 || step) && el('ol', { className: 'steps' }, ...own.map((v) => el('li', { className: 'step' }, doneBox(v.id, v.title), videoButton(v))), step && stepItem(step)),
+    ].filter(Boolean);
+  });
+}
+
 function showPath() {
   const { path } = current;
   const back = el('button', { type: 'button', textContent: course ? 'Back to syllabus' : 'New path' });
@@ -128,7 +143,14 @@ function showPath() {
       ),
     );
   }
-  if (path.playlist) {
+  if (path.playlist?.total > path.playlist?.videos.length) {
+    nodes.push(
+      el('p', { className: 'small muted' }, `Showing the ${path.playlist.videos.length} videos you need out of ${path.playlist.total} in `, el('a', { href: path.playlist.url, target: '_blank', rel: 'noreferrer', textContent: path.playlist.title }), `, by ${path.playlist.channel}.`),
+    );
+  }
+  const byTopic = Boolean(path.coverage && path.playlist?.videos.every((v) => v.topics?.length));
+  if (byTopic) nodes.push(...topicSections(path));
+  if (path.playlist && !byTopic) {
     nodes.push(el('h2', { textContent: `${path.playlist.title}, by ${path.playlist.channel}` }));
     if (path.playlist.truncated) nodes.push(el('p', { className: 'small muted', textContent: 'This is a very long playlist, so only the first part is listed here.' }));
     nodes.push(el('ol', { className: 'steps' }, ...path.playlist.videos.map((v) => el('li', { className: 'step' }, doneBox(v.id, v.title), videoButton(v)))));
@@ -136,7 +158,7 @@ function showPath() {
   }
   let stage = null;
   let list;
-  for (const step of path.steps) {
+  for (const step of byTopic ? [] : path.steps) {
     if (step.stage !== stage || !list) {
       stage = step.stage;
       if (!path.playlist) nodes.push(el('h2', { textContent: stage }));

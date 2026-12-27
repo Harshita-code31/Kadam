@@ -21,7 +21,8 @@ The syllabus replaces the AI's own topic list, and everything after that works t
 1. The AI copies the topics out of the text or PDF, unit by unit.
 2. The learner checks and corrects them. A misread topic is cheap to fix here and expensive later.
 3. It looks for one video or playlist for the whole unit first, and searches topic by topic only for the gaps. YouTube allows about 100 searches a day, so this matters.
-4. Code, not AI, makes sure every topic ends up either covered or listed as having no good video.
+4. If a playlist covers a whole course, it keeps only the videos on this unit and groups them by syllabus topic.
+5. Code, not AI, makes sure every topic ends up either covered or listed as having no good video.
 
 "Covered" means the title, description or chapters say so. It is not proof that the video teaches the topic well.
 
@@ -36,6 +37,7 @@ These weights are my starting judgment, not proven values.
 
 ## Decisions and why
 - **Whole videos, not clips.** The first prototype jumped to sections of videos. It felt abrupt when I tested it, so I dropped it.
+- **Trim playlists to the request.** In testing, asking for one unit of an Operating Systems syllabus returned a whole 77-video course. The AI had checked that the playlist covered the unit, but nothing removed the rest. After the fix, the same unit came back as 15 videos under its 6 topics.
 - **Plan before searching.** Otherwise YouTube's results decide what gets taught.
 - **Code for facts, AI for judgment.** Code is cheaper and gives the same answer every time.
 - **AI answers yes/no questions, not "rate this out of 10".** Yes/no answers can be checked.

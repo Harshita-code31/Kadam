@@ -131,6 +131,8 @@ test('ai: asks for checked JSON, does not store it, and explains failures', asyn
   const slowFirst = createAi({ interactions: { create: (p) => (tried.push(p.model), tried.length === 1 ? new Promise(() => {}) : Promise.resolve({ status: 'completed', output_text: JSON.stringify(plan) })) } }, 20);
   assert.equal((await slowFirst.plan(request)).title, 'X', 'a model that hangs is replaced by the next one');
   assert.equal(new Set(tried).size, 2);
+  await slowFirst.plan(request);
+  assert.equal(tried.length, 3, 'the slow model is not tried again straight away');
   await assert.rejects(reply(async () => { throw Object.assign(new Error('400'), { status: 400, body: 'API_KEY_INVALID' }); }), /did not accept the key/);
   await assert.rejects(reply(async () => ({ status: 'completed', output_text: '{"title":' })), /incomplete answer/);
   await assert.rejects(reply(async () => ({ status: 'completed', output_text: '{}' })), /incomplete answer/);

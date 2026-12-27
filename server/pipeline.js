@@ -68,21 +68,33 @@ async function choosePath(request, { ai, youtube, recommended = [], onProgress =
 
   const playlist = format.choice === 'playlist' && playlists.find((p) => p.id === format.id);
   if (playlist && missing.length <= maxMissing) {
-    const extra = missing.length ? await customSteps(request, plan, missing, { ai, youtube, recommended, language, onProgress }) : { steps: [], gaps: [] };
-    return {
-      ...base,
-      format: 'playlist',
-      reason: format.reason,
-      playlist: {
-        id: playlist.id,
-        title: playlist.title,
-        channel: playlist.channel,
-        url: `https://www.youtube.com/playlist?list=${playlist.id}`,
-        truncated: playlist.truncated,
-        videos: playlist.videos.map((v) => ({ ...publicVideo(v), url: `${watchUrl(v.id)}&list=${playlist.id}` })),
-      },
-      ...extra,
-    };
+    onProgress('Keeping only the playlist videos you need');
+    const { onlyThisGoal, picks } = await ai.pickFromPlaylist(request, plan.subtopics, playlist);
+    // A playlist for just this chapter is kept whole, because titles like "Lecture 5" do not say what they teach.
+    const unfilled = onlyThisGoal ? missing : plan.subtopics.filter((s) => !picks.find((p) => p.id === s.id)?.videos.length);
+    // On a closer look the playlist may cover less than it seemed to. Then search topic by topic instead.
+    if (unfilled.length <= maxMissing && unfilled.length < plan.subtopics.length) {
+      const extra = unfilled.length ? await customSteps(request, plan, unfilled, { ai, youtube, recommended, language, onProgress }) : { steps: [], gaps: [] };
+      const title = (id) => plan.subtopics.find((s) => s.id === id).title;
+      const topicsOf = (video) => picks.filter((p) => p.videos.includes(video)).map((p) => title(p.id));
+      // A syllabus sets the order. Otherwise the teacher's own order is kept.
+      const kept = onlyThisGoal ? playlist.videos : request.topics ? [...new Set(picks.flatMap((p) => p.videos))] : playlist.videos.filter((v) => topicsOf(v).length);
+      return {
+        ...base,
+        format: 'playlist',
+        reason: format.reason,
+        playlist: {
+          id: playlist.id,
+          title: playlist.title,
+          channel: playlist.channel,
+          url: `https://www.youtube.com/playlist?list=${playlist.id}`,
+          truncated: playlist.truncated,
+          total: playlist.videos.length,
+          videos: kept.map((v) => ({ ...publicVideo(v), topics: topicsOf(v), url: `${watchUrl(v.id)}&list=${playlist.id}` })),
+        },
+        ...extra,
+      };
+    }
   }
 
   const custom = await customSteps(request, plan, plan.subtopics, { ai, youtube, recommended, language, onProgress });

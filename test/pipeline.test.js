@@ -81,3 +81,36 @@ test('syllabus coverage: a playlist may leave gaps, and every topic is accounted
   assert.equal(path.coverage.length, 6);
   assert.equal((await buildPath(request, { ai: fakeAi({ subtopics, format }), youtube })).coverage, undefined);
 });
+
+test('a course playlist is cut down to the unit, in syllabus order', async () => {
+  const course = { id: 'PL1', title: 'Full course', channel: 'Teacher', truncated: false, videos: Array.from({ length: 77 }, (_, i) => video(`c${i + 1}`)) };
+  const topics = ['Intro', 'Structures', 'Calls', 'Rare'];
+  const subtopics = topics.map((title, i) => subtopic(`s${i + 1}`, { title }));
+  const youtube = { ...fakeYouTube(), searchPlaylists: async () => [course] };
+  const format = { choice: 'playlist', id: 'PL1', missing: [] };
+  const path = await buildPath({ ...request, topics }, { ai: fakeAi({ subtopics, format, picks: { s1: [1, 2], s2: [13, 2], s3: [9] } }), youtube });
+  assert.deepEqual(path.playlist.videos.map((v) => v.id), ['c1', 'c2', 'c13', 'c9']);
+  assert.deepEqual(path.playlist.videos[1].topics, ['Intro', 'Structures']);
+  assert.equal(path.playlist.total, 77);
+  assert.deepEqual(path.steps.map((s) => s.title), ['Rare'], 'a topic the playlist lacks is searched for');
+  assert.equal(path.coverage.length, 4);
+
+  const poor = await buildPath({ ...request, topics }, { ai: fakeAi({ subtopics, format, picks: {} }), youtube });
+  assert.equal(poor.format, 'custom', 'a playlist that teaches none of it is not used');
+
+  const chapter = await buildPath(request, { ai: fakeAi({ subtopics, format, picks: { s1: [1] }, onlyThisGoal: true }), youtube });
+  assert.equal(chapter.playlist.videos.length, 77, 'a playlist for just this chapter stays whole');
+
+  const plain = await buildPath(request, { ai: fakeAi({ subtopics: subtopics.slice(0, 2), format, picks: { s1: [5], s2: [2] } }), youtube });
+  assert.deepEqual(plain.playlist.videos.map((v) => v.id), ['c2', 'c5'], "without a syllabus the teacher's order stays");
+});
+
+test('ai: playlist picks ignore numbers and topics that do not exist', async () => {
+  const seen = [];
+  const { createAi } = await import('../server/ai.js');
+  const answer = { onlyThisGoal: false, topics: [{ subtopicId: 's1', videos: [2, 1, 2, 99] }, { subtopicId: 'made-up', videos: [1] }] };
+  const ai = createAi({ interactions: { create: async (p) => (seen.push(p), { status: 'completed', output_text: JSON.stringify(answer) }) } });
+  const { picks } = await ai.pickFromPlaylist(request, [subtopic('s1'), subtopic('s2')], { title: 'x', videos: [video('a'), video('b')] });
+  assert.deepEqual(picks.map((p) => p.videos.map((v) => v.id)), [['a', 'b'], []]);
+  assert.match(seen[0].input, /Video b/, 'the AI sees the playlist');
+});

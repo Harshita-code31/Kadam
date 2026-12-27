@@ -10,7 +10,7 @@ import { LANGUAGES } from './rules.js';
 import { YouTubeError } from './youtube.js';
 
 const WEEK = 7 * 86400e3;
-const RULES_VERSION = 5; // raise this when the rules change, so old paths are rebuilt
+const RULES_VERSION = 6; // raise this when the rules change, so old paths are rebuilt
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 
 export function readRequest(body) {
