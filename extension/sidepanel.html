@@ -6,49 +6,58 @@
     <title>Kadam</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
-  <body>
+  <body data-view="form">
+    <div id="hero"></div>
+    <div id="bar"><i></i></div>
+    <div id="word"></div>
+    <div id="rail"><i></i></div>
+    <section id="loading">
+      <p id="status" role="status"></p>
+      <p class="muted">This usually takes about a minute. Keep this panel open.</p>
+    </section>
     <main>
+      <div id="heading"></div>
+      <template id="house"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5L12 4.5l8 7M6.5 9.8V19.5h11V9.8M12 19.5v-5" /></svg></template>
+      <template id="arrow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg></template>
       <form id="form">
-        <label for="goal">What do you want to learn?</label>
-        <textarea id="goal" rows="3" minlength="3" maxlength="300" placeholder="Rotational motion for JEE, class 11"></textarea>
-        <div class="row">
-          <div>
-            <label for="language">Language</label>
-            <select id="language">
+        <h1 class="unseen">Kadam</h1>
+        <div id="composer">
+          <div id="file" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6" /></svg>
+            <span id="file-name"></span>
+            <button id="file-remove" type="button" class="icon-button" aria-label="Remove file">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+            </button>
+          </div>
+          <textarea id="goal" rows="1" aria-label="What do you want to learn?"></textarea>
+          <div class="tools">
+            <button id="attach" type="button" class="icon-button" aria-label="Add a syllabus" title="Add a syllabus: PDF, photo or text file">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11.5l-7.6 7.6a4.6 4.6 0 0 1-6.5-6.5l8-8a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.9a1.5 1.5 0 0 1-2.2-2.2l7-7" /></svg>
+            </button>
+            <input id="picker" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp" hidden />
+            <select id="language" aria-label="Teaching language" title="Teaching language">
               <option>English</option><option>Hindi</option><option>Hinglish</option><option>Bengali</option>
               <option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Marathi</option>
               <option>Punjabi</option><option>Tamil</option><option>Telugu</option><option>Urdu</option><option>Spanish</option>
             </select>
-          </div>
-          <div>
-            <label for="level">Level</label>
-            <select id="level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+            <button id="build" class="send" aria-label="Build my path" title="Build my path">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            </button>
           </div>
         </div>
-        <label for="known">What do you already know? <span class="muted">Optional</span></label>
-        <input id="known" maxlength="300" placeholder="Newton's laws" />
-        <details id="syllabus-box">
-          <summary>Have a syllabus? Add it here <span class="muted">Optional</span></summary>
-          <label for="syllabus-text">Paste it</label>
-          <textarea id="syllabus-text" rows="4" maxlength="30000"></textarea>
-          <label for="syllabus-file">Or choose a PDF</label>
-          <input id="syllabus-file" type="file" accept="application/pdf,.pdf" />
-          <button id="syllabus-clear" type="button" hidden>Remove syllabus</button>
-          <p class="small muted">It is sent to Google Gemini, whose free plan may use it to improve Google products. Remove names and roll numbers first.</p>
-        </details>
-        <button id="build" class="primary">Build my path</button>
+        <p id="file-note" class="small muted" hidden>Your file goes to Google Gemini, whose free plan may use it to improve Google products. Remove names and roll numbers first.</p>
       </form>
-      <p id="status" role="status" hidden></p>
       <p id="error" role="alert" hidden></p>
+      <button id="idea" type="button" hidden><span class="small">Try</span><strong></strong></button>
       <section id="syllabus" hidden></section>
       <section id="path" hidden></section>
       <section id="saved" hidden></section>
       <footer class="small muted">
-        Your goal is sent to Google Gemini to plan the path, so leave out private details.
         <a id="privacy" target="_blank" rel="noreferrer">Privacy</a>,
         <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube terms</a>
       </footer>
     </main>
+    <p id="drop" aria-hidden="true">Drop your syllabus here</p>
     <script type="module" src="sidepanel.js"></script>
   </body>
 </html>

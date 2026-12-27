@@ -11,6 +11,8 @@ import { YouTubeError } from './youtube.js';
 
 const WEEK = 7 * 86400e3;
 const RULES_VERSION = 11; // raise this when the rules change, so old paths are rebuilt
+// How each kind of photo starts once it is written as base64.
+const PHOTOS = [['/9j/', 'image/jpeg'], ['iVBORw0KGgo', 'image/png'], ['UklGR', 'image/webp']];
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 
 export function readRequest(body) {
@@ -45,7 +47,12 @@ export function readSyllabusRequest(body) {
     if (!pdf.startsWith('JVBERi')) throw new Error('That file is not a PDF.'); // "%PDF-" in base64
     return { pdf, focus };
   }
-  if (text.length < 10) throw new Error('Paste your syllabus or choose a PDF.');
+  if (typeof body?.image === 'string' && body.image) {
+    const type = PHOTOS.find(([start]) => body.image.startsWith(start))?.[1];
+    if (!type) throw new Error('That photo cannot be read. Use a JPG, PNG or WebP.');
+    return { image: { data: body.image, type }, focus };
+  }
+  if (text.length < 10) throw new Error('Paste your syllabus, or add a PDF or a photo of it.');
   if (text.length > 30_000) throw new Error('That syllabus is too long. Paste one subject at a time.');
   return { text, focus };
 }
@@ -103,7 +110,7 @@ export function createApp({ getServices, cacheDir, limits = null, online = false
       let size = 0;
       for await (const part of req) {
         size += part.length;
-        if (size > (isSyllabus ? 15e6 : 20_000)) throw new Error(isSyllabus ? 'That file is too big. Use a PDF under 10 MB.' : 'That request is too long.');
+        if (size > (isSyllabus ? 15e6 : 20_000)) throw new Error(isSyllabus ? 'That file is too big. Use one under 10 MB.' : 'That request is too long.');
         parts.push(part);
       }
       const body = JSON.parse(Buffer.concat(parts).toString('utf8'));

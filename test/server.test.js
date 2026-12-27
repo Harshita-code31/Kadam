@@ -224,6 +224,8 @@ test('syllabus: reading cleans up units and refuses things that are not a syllab
   const seen = [];
   await read({ isSyllabus: true, audience: '', title: 'P', units: [{ title: 'A', topics: ['x'] }] }, { pdf: 'JVBERi0' }, seen);
   assert.equal(seen[0].input[0].mime_type, 'application/pdf');
+  await read({ isSyllabus: true, audience: '', title: 'P', units: [{ title: 'A', topics: ['x'] }] }, { image: { data: '/9j/4A', type: 'image/jpeg' } }, seen);
+  assert.deepEqual(seen[1].input[0], { type: 'image', data: '/9j/4A', mime_type: 'image/jpeg' });
 });
 
 test('syllabus: requests are checked, and a plain goal still needs no syllabus', () => {
@@ -237,6 +239,8 @@ test('syllabus: requests are checked, and a plain goal still needs no syllabus',
   assert.equal(extra.choices.length, 5);
   assert.throws(() => readRequest({ ...request, playlistId: 'x&key=1' }), /cannot be used/);
   assert.throws(() => readSyllabusRequest({ pdf: 'aGVsbG8=' }), /not a PDF/);
+  assert.equal(readSyllabusRequest({ image: 'iVBORw0KGgoAAA' }).image.type, 'image/png');
+  assert.throws(() => readSyllabusRequest({ image: 'aGVsbG8=' }), /JPG, PNG or WebP/);
   assert.throws(() => readSyllabusRequest({ text: 'hi' }), /Paste your syllabus/);
 });
 

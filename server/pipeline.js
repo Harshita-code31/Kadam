@@ -138,7 +138,7 @@ async function choosePath(request, { ai, youtube, recommended = [], onProgress =
   }
 
   const custom = await customSteps(request, plan, plan.subtopics, { ai, youtube, recommended, language, onProgress });
-  if (!custom.steps.length) throw new Error('No video passed the checks. Try a broader goal, another level or another language.');
+  if (!custom.steps.length) throw new Error('No video passed the checks. Try a broader goal or another language.');
   if (custom.steps.length === 1 && !custom.gaps.length) {
     return { ...base, format: 'single', reason: 'One video covers everything you need for this.', ...custom };
   }

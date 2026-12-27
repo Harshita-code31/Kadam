@@ -19,7 +19,7 @@ You need Node 22.9 or later and Chrome 123 or later.
 ## Two ways to use it
 
 - **Type a goal.** The AI plans the topics for you.
-- **Add a syllabus (optional).** Paste it or choose a PDF, check the topics, then find videos one unit at a time. Use the goal box to pick a part, such as "only unit 2". Photos are not supported yet.
+- **Add a syllabus (optional).** Paste it into the box, or attach or drop a PDF, photo or text file. Check the topics, then find videos one unit at a time. Type in the same box to pick a part, such as "only unit 2".
 
 A syllabus is not saved by the server, but it is sent to Google Gemini, so remove personal details first.
 

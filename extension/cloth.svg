@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1600">
+  <!-- Handwoven cloth, like khadi: threads across and down, lit from the top left so they read as small ridges.
+       The CSS tints it blue. -->
+  <filter id="c" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".012 .42" numOctaves="2" seed="4" result="across"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".42 .012" numOctaves="2" seed="9" result="down"/>
+    <feComposite in="across" in2="down" operator="arithmetic" k2=".5" k3=".5"/>
+    <feDiffuseLighting surfaceScale=".75" diffuseConstant="1" lighting-color="#fff"><feDistantLight azimuth="225" elevation="32"/></feDiffuseLighting>
+  </filter>
+  <rect width="800" height="1600" filter="url(#c)"/>
+</svg>
