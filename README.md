@@ -2,7 +2,6 @@
 
 **Say what you want to learn, and get the right YouTube videos in the right order.**
 
-![Kadam's three screens: the home screen with a chat box, a path being built, and a finished path of videos](docs/screens.jpg)
 
 *Kadam (कदम) means "step" in Hindi.*
 
